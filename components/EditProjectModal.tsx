@@ -9,7 +9,7 @@ import {
 
 interface Project {
 
-  id:number;
+  id:string;
 
   title:string;
 

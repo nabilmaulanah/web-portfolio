@@ -1,219 +1,57 @@
-import { prisma } from "@/lib/prisma";
-import { NextResponse } from "next/server";
-
-
+import { NextRequest, NextResponse } from "next/server";
+import {
+  currentUser,
+  unauthorized,
+  badRequest,
+  serverError,
+  isUuid,
+} from "@/lib/api";
 
 interface Context {
-
-  params: Promise<{
-    id:string;
-  }>;
-
+  params: Promise<{ id: string }>;
 }
 
+export async function PUT(req: NextRequest, { params }: Context) {
+  const { id } = await params;
+  if (!isUuid(id)) return badRequest("ID tidak valid.");
 
+  const ctx = await currentUser();
+  if (!ctx) return unauthorized();
 
+  try {
+    const body = await req.json();
+    const { data, error } = await ctx.supabase
+      .from("skill")
+      .update({
+        category: String(body.category ?? "").trim(),
+        nama_skill: String(body.nama_skill ?? "").trim(),
+        level_skill: body.level_skill ? String(body.level_skill) : null,
+      })
+      .eq("id", id)
+      .eq("user_id", ctx.user.id)
+      .select()
+      .single();
 
-
-
-
-export async function PUT(
-
-req:Request,
-
-context:Context
-
-){
-
-
-try{
-
-
-
-const {id} =
-await context.params;
-
-
-
-const skillId =
-Number(id);
-
-
-
-
-
-const body =
-await req.json();
-
-
-
-
-
-
-const skill =
-await prisma.skill.update({
-
-
-where:{
-
-id:skillId
-
-},
-
-
-
-data:{
-
-
-category:body.category,
-
-
-nama_skill:body.nama_skill,
-
-
-level_skill:body.level_skill || null
-
-
+    if (error) throw error;
+    return NextResponse.json(data);
+  } catch (error) {
+    return serverError(error, "Gagal update skill.");
+  }
 }
 
-
-
-});
-
-
-
-
-
-
-
-return NextResponse.json(skill);
-
-
-
-
-
-
-}catch(error){
-
-
-console.log(error);
-
-
-
-return NextResponse.json(
-
-{
-
-message:"Gagal update skill"
-
-},
-
-{
-
-status:500
-
-}
-
-);
-
-
-}
-
-
-
-}
-
-
-
-
-
-
-
-
-
-export async function DELETE(
-
-req:Request,
-
-context:Context
-
-){
-
-
-try{
-
-
-
-const {id} =
-await context.params;
-
-
-
-const skillId =
-Number(id);
-
-
-
-
-
-
-await prisma.skill.delete({
-
-
-where:{
-
-
-id:skillId
-
-
-}
-
-
-});
-
-
-
-
-
-
-
-return NextResponse.json({
-
-message:"Skill berhasil dihapus"
-
-});
-
-
-
-
-
-
-}catch(error){
-
-
-console.log(error);
-
-
-
-return NextResponse.json(
-
-{
-
-message:"Gagal hapus skill"
-
-},
-
-{
-
-status:500
-
-}
-
-);
-
-
-}
-
-
-
+export async function DELETE(_req: NextRequest, { params }: Context) {
+  const { id } = await params;
+  if (!isUuid(id)) return badRequest("ID tidak valid.");
+
+  const ctx = await currentUser();
+  if (!ctx) return unauthorized();
+
+  const { error } = await ctx.supabase
+    .from("skill")
+    .delete()
+    .eq("id", id)
+    .eq("user_id", ctx.user.id);
+
+  if (error) return serverError(error, "Gagal menghapus skill.");
+  return NextResponse.json({ success: true });
 }

@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 
 interface Skill {
 
-  id:number;
+  id:string;
 
   category:string;
 

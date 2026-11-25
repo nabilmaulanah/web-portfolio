@@ -1,122 +1,51 @@
-import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
+import { requireAdmin } from "@/lib/auth";
+import { isUuid } from "@/lib/api";
 
-// ==========================
-// GET DETAIL MESSAGE
-// ==========================
-export async function GET(
-  req: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  try {
-    const { id } = await params;
-
-    const message = await prisma.contact_message.findUnique({
-      where: {
-        id: Number(id),
-      },
-    });
-
-    if (!message) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: "Pesan tidak ditemukan.",
-        },
-        {
-          status: 404,
-        }
-      );
-    }
-
-    return NextResponse.json({
-      success: true,
-      data: message,
-    });
-  } catch (error) {
-    console.error(error);
-
-    return NextResponse.json(
-      {
-        success: false,
-        message: "Server Error",
-      },
-      {
-        status: 500,
-      }
-    );
-  }
+interface Context {
+  params: Promise<{ id: string }>;
 }
 
-// ==========================
-// UPDATE STATUS READ
-// ==========================
-export async function PATCH(
-  req: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  try {
-    const { id } = await params;
+export async function GET(_req: Request, { params }: Context) {
+  const { id } = await params;
+  const ctx = await requireAdmin();
+  if (!ctx) return NextResponse.json({ message: "Akses ditolak." }, { status: 403 });
+  if (!isUuid(id)) return NextResponse.json({ message: "ID tidak valid." }, { status: 400 });
 
-    const message = await prisma.contact_message.update({
-      where: {
-        id: Number(id),
-      },
-      data: {
-        isRead: true,
-      },
-    });
+  const { data } = await ctx.supabase
+    .from("contact_message")
+    .select("*")
+    .eq("id", id)
+    .maybeSingle();
 
-    return NextResponse.json({
-      success: true,
-      data: message,
-    });
-  } catch (error) {
-    console.error(error);
-
-    return NextResponse.json(
-      {
-        success: false,
-        message: "Server Error",
-      },
-      {
-        status: 500,
-      }
-    );
-  }
+  if (!data) return NextResponse.json({ message: "Pesan tidak ditemukan." }, { status: 404 });
+  return NextResponse.json({ success: true, data });
 }
 
-// ==========================
-// DELETE MESSAGE
-// ==========================
-export async function DELETE(
-  req: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  try {
-    const { id } = await params;
+export async function PATCH(_req: Request, { params }: Context) {
+  const { id } = await params;
+  const ctx = await requireAdmin();
+  if (!ctx) return NextResponse.json({ message: "Akses ditolak." }, { status: 403 });
+  if (!isUuid(id)) return NextResponse.json({ message: "ID tidak valid." }, { status: 400 });
 
-    await prisma.contact_message.delete({
-      where: {
-        id: Number(id),
-      },
-    });
+  const { data, error } = await ctx.supabase
+    .from("contact_message")
+    .update({ is_read: true })
+    .eq("id", id)
+    .select()
+    .single();
 
-    return NextResponse.json({
-      success: true,
-      message: "Pesan berhasil dihapus.",
-    });
-  } catch (error) {
-    console.error(error);
+  if (error) return NextResponse.json({ message: error.message }, { status: 500 });
+  return NextResponse.json({ success: true, data });
+}
 
-    return NextResponse.json(
-      {
-        success: false,
-        message: "Server Error",
-      },
-      {
-        status: 500,
-      }
-    );
-  }
+export async function DELETE(_req: Request, { params }: Context) {
+  const { id } = await params;
+  const ctx = await requireAdmin();
+  if (!ctx) return NextResponse.json({ message: "Akses ditolak." }, { status: 403 });
+  if (!isUuid(id)) return NextResponse.json({ message: "ID tidak valid." }, { status: 400 });
+
+  const { error } = await ctx.supabase.from("contact_message").delete().eq("id", id);
+  if (error) return NextResponse.json({ message: error.message }, { status: 500 });
+  return NextResponse.json({ success: true });
 }

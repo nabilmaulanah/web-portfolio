@@ -41,13 +41,6 @@ return null;
 const saveSkill=async()=>{
 
 
-const user =
-JSON.parse(
-localStorage.getItem("user") || "{}"
-);
-
-
-
 await fetch("/api/skill",
 {
 
@@ -58,8 +51,6 @@ headers:{
 },
 
 body:JSON.stringify({
-
-userId:user.id,
 
 category,
 

@@ -26,28 +26,12 @@ const [selected,setSelected]=useState<any>(null);
 
 
 
-const user =
-
-typeof window !== "undefined"
-
-?
-
-JSON.parse(localStorage.getItem("user") || "{}")
-
-:
-
-{};
-
-
-
-
-
 const getCertificate = async()=>{
 
 
 const res = await fetch(
 
-`/api/certificate?userId=${user.id}`
+`/api/certificate`
 
 );
 
@@ -67,11 +51,7 @@ setCertificates(data);
 useEffect(()=>{
 
 
-if(user.id){
-
 getCertificate();
-
-}
 
 
 },[]);
@@ -81,7 +61,7 @@ getCertificate();
 
 
 
-const deleteCertificate = async(id:number)=>{
+const deleteCertificate = async(id:string)=>{
 
 
 if(!confirm("Hapus certificate ini?")) return;

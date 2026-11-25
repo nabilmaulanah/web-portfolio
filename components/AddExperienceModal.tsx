@@ -26,17 +26,12 @@ export default function AddExperienceModal({
     try {
       setLoading(true);
 
-      const user = JSON.parse(
-        localStorage.getItem("user") || "{}"
-      );
-
       const res = await fetch("/api/experience", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          userId: user.id,
           jabatan,
           organisasi,
           description,

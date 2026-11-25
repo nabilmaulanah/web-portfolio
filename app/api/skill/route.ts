@@ -1,120 +1,57 @@
-import { prisma } from "@/lib/prisma";
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import {
+  currentUser,
+  unauthorized,
+  badRequest,
+  serverError,
+  isUuid,
+} from "@/lib/api";
 
+export const dynamic = "force-dynamic";
 
+export async function GET(req: NextRequest) {
+  const ctx = await currentUser();
+  if (!ctx) return unauthorized();
 
-export async function GET(req:Request){
+  const requested = new URL(req.url).searchParams.get("userId");
+  const targetId = requested && isUuid(requested) ? requested : ctx.user.id;
 
-try{
+  const { data, error } = await ctx.supabase
+    .from("skill")
+    .select("*")
+    .eq("user_id", targetId)
+    .order("category", { ascending: true });
 
-
-const {searchParams}=new URL(req.url);
-
-
-const userId =
-Number(searchParams.get("userId"));
-
-
-
-const skills =
-await prisma.skill.findMany({
-
-where:{
-userId
-},
-
-orderBy:{
-id:"desc"
+  if (error) return serverError(error, "Gagal mengambil skill.");
+  return NextResponse.json(data ?? []);
 }
 
-});
+export async function POST(req: NextRequest) {
+  const ctx = await currentUser();
+  if (!ctx) return unauthorized();
 
+  try {
+    const body = await req.json();
+    const category = String(body.category ?? "").trim();
+    const nama_skill = String(body.nama_skill ?? "").trim();
+    if (!category || !nama_skill) {
+      return badRequest("Kategori dan nama skill wajib diisi.");
+    }
 
+    const { data, error } = await ctx.supabase
+      .from("skill")
+      .insert({
+        user_id: ctx.user.id,
+        category,
+        nama_skill,
+        level_skill: body.level_skill ? String(body.level_skill) : null,
+      })
+      .select()
+      .single();
 
-return NextResponse.json(skills);
-
-
-
-}catch(error){
-
-
-console.log(error);
-
-
-return NextResponse.json(
-[],
-{
-status:500
-}
-);
-
-
-}
-
-
-}
-
-
-
-
-export async function POST(req:Request){
-
-try{
-
-
-const body =
-await req.json();
-
-
-
-const skill =
-await prisma.skill.create({
-
-data:{
-
-
-userId:Number(body.userId),
-
-
-category:body.category,
-
-
-nama_skill:body.nama_skill,
-
-
-level_skill:body.level_skill || null
-
-
-}
-
-
-});
-
-
-
-return NextResponse.json(skill);
-
-
-
-}catch(error){
-
-
-console.log(error);
-
-
-return NextResponse.json(
-
-{
-message:"Gagal tambah skill"
-},
-
-{
-status:500
-}
-
-);
-
-
-}
-
+    if (error) throw error;
+    return NextResponse.json(data);
+  } catch (error) {
+    return serverError(error, "Gagal menambahkan skill.");
+  }
 }

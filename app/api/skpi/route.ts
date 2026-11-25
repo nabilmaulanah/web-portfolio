@@ -1,84 +1,40 @@
-import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
+import { currentUser, unauthorized, serverError } from "@/lib/api";
 
+export async function POST() {
+  const ctx = await currentUser();
+  if (!ctx) return unauthorized();
 
-export async function POST(req:Request){
+  try {
+    const { data: existing } = await ctx.supabase
+      .from("skpi")
+      .select("id,status")
+      .eq("user_id", ctx.user.id)
+      .maybeSingle();
 
-try{
+    if (existing) {
+      return NextResponse.json(
+        {
+          message: "SKPI sudah pernah diajukan.",
+          data: existing,
+        },
+        { status: 409 }
+      );
+    }
 
+    const { data, error } = await ctx.supabase
+      .from("skpi")
+      .insert({ user_id: ctx.user.id, status: "MENUNGGU" })
+      .select()
+      .single();
 
-const body = await req.json();
+    if (error) throw error;
 
-
-const userId = Number(body.userId);
-
-
-
-const cek = await prisma.skpi.findUnique({
-
-where:{
-userId
-}
-
-});
-
-
-
-if(cek){
-
-return NextResponse.json({
-
-message:"SKPI sudah pernah diajukan"
-
-});
-
-}
-
-
-
-const data = await prisma.skpi.create({
-
-data:{
-
-
-userId,
-
-status:"Menunggu"
-
-
-}
-
-
-});
-
-
-
-return NextResponse.json({
-
-message:"Pengajuan SKPI berhasil dikirim",
-
-data
-
-});
-
-
-
-}catch(error){
-
-
-console.log(error);
-
-
-return NextResponse.json(
-{
-message:"Server Error"
-},
-{
-status:500
-}
-);
-
-
-}
-
+    return NextResponse.json({
+      message: "Pengajuan SKPI berhasil dikirim.",
+      data,
+    });
+  } catch (error) {
+    return serverError(error, "Gagal mengajukan SKPI.");
+  }
 }

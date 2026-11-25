@@ -1,105 +1,48 @@
-import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
+import { currentUser, unauthorized, forbidden, notFound, isUuid } from "@/lib/api";
 
+export const dynamic = "force-dynamic";
 
 export async function GET(
-req:Request,
-context:{
-params:Promise<{id:string}>
-}
+  _req: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const { id } = await context.params;
+  const ctx = await currentUser();
+  if (!ctx) return unauthorized();
 
-){
+  const isAdmin = ctx.user.role === "admin";
+  const targetId = isUuid(id) ? id : ctx.user.id;
 
+  if (!isAdmin && targetId !== ctx.user.id) return forbidden();
 
-try{
+  const { data: skpi } = await ctx.supabase
+    .from("skpi")
+    .select("*")
+    .eq("user_id", targetId)
+    .maybeSingle();
 
+  if (!skpi) return notFound("Pengajuan SKPI belum ada.");
 
-const {id}=await context.params;
+  const [user, profile, projects, skills, certificates, experiences] =
+    await Promise.all([
+      ctx.supabase.from("user_pengguna").select("id,nama,nim,prodi,angkatan,email").eq("id", targetId).maybeSingle(),
+      ctx.supabase.from("profile").select("*").eq("user_id", targetId).maybeSingle(),
+      ctx.supabase.from("project").select("*").eq("user_id", targetId),
+      ctx.supabase.from("skill").select("*").eq("user_id", targetId),
+      ctx.supabase.from("certificate").select("*").eq("user_id", targetId),
+      ctx.supabase.from("experience").select("*").eq("user_id", targetId),
+    ]);
 
-
-const userId=Number(id);
-
-
-
-const data =
-await prisma.skpi.findUnique({
-
-where:{
-userId
-},
-
-
-include:{
-
-
-user_pengguna:{
-
-
-include:{
-
-
-profile:true,
-
-
-project:true,
-
-
-skill:true,
-
-
-certificate:true,
-
-
-experience:true
-
-
-}
-
-
-}
-
-
-}
-
-
-});
-
-
-
-if(!data){
-
-return NextResponse.json(
-null,
-{
-status:404
-}
-);
-
-}
-
-
-
-return NextResponse.json(data);
-
-
-
-}catch(error){
-
-
-console.log(error);
-
-
-return NextResponse.json(
-{
-message:"Server Error"
-},
-{
-status:500
-}
-);
-
-
-}
-
-
+  return NextResponse.json({
+    ...skpi,
+    user_pengguna: {
+      ...(user.data ?? {}),
+      profile: profile.data ?? null,
+      project: projects.data ?? [],
+      skill: skills.data ?? [],
+      certificate: certificates.data ?? [],
+      experience: experiences.data ?? [],
+    },
+  });
 }

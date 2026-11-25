@@ -1,84 +1,59 @@
-import { prisma } from "@/lib/prisma";
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import {
+  currentUser,
+  unauthorized,
+  badRequest,
+  serverError,
+  isUuid,
+} from "@/lib/api";
 
 interface Context {
-  params: Promise<{
-    id: string;
-  }>;
+  params: Promise<{ id: string }>;
 }
 
-export async function PUT(
-  req: Request,
-  context: Context
-) {
+export async function PUT(req: NextRequest, { params }: Context) {
+  const { id } = await params;
+  if (!isUuid(id)) return badRequest("ID tidak valid.");
+
+  const ctx = await currentUser();
+  if (!ctx) return unauthorized();
+
   try {
-    const { id } = await context.params;
-
-    const experienceId = Number(id);
-
     const body = await req.json();
+    const { data, error } = await ctx.supabase
+      .from("experience")
+      .update({
+        jabatan: String(body.jabatan ?? "").trim(),
+        organisasi: String(body.organisasi ?? "").trim(),
+        description: body.description ? String(body.description) : null,
+        start_date: String(body.startDate ?? ""),
+        end_date: body.endDate ? String(body.endDate) : null,
+      })
+      .eq("id", id)
+      .eq("user_id", ctx.user.id)
+      .select()
+      .single();
 
-    const experience = await prisma.experience.update({
-      where: {
-        id: experienceId,
-      },
-
-      data: {
-        jabatan: body.jabatan,
-        organisasi: body.organisasi,
-        description: body.description,
-        startDate: body.startDate
-          ? new Date(body.startDate)
-          : null,
-        endDate: body.endDate
-          ? new Date(body.endDate)
-          : null,
-      },
-    });
-
-    return NextResponse.json(experience);
+    if (error) throw error;
+    return NextResponse.json(data);
   } catch (error) {
-    console.log(error);
-
-    return NextResponse.json(
-      {
-        message: "Gagal update experience",
-      },
-      {
-        status: 500,
-      }
-    );
+    return serverError(error, "Gagal update pengalaman.");
   }
 }
 
-export async function DELETE(
-  req: Request,
-  context: Context
-) {
-  try {
-    const { id } = await context.params;
+export async function DELETE(_req: NextRequest, { params }: Context) {
+  const { id } = await params;
+  if (!isUuid(id)) return badRequest("ID tidak valid.");
 
-    const experienceId = Number(id);
+  const ctx = await currentUser();
+  if (!ctx) return unauthorized();
 
-    await prisma.experience.delete({
-      where: {
-        id: experienceId,
-      },
-    });
+  const { error } = await ctx.supabase
+    .from("experience")
+    .delete()
+    .eq("id", id)
+    .eq("user_id", ctx.user.id);
 
-    return NextResponse.json({
-      success: true,
-    });
-  } catch (error) {
-    console.log(error);
-
-    return NextResponse.json(
-      {
-        message: "Gagal menghapus experience",
-      },
-      {
-        status: 500,
-      }
-    );
-  }
+  if (error) return serverError(error, "Gagal menghapus pengalaman.");
+  return NextResponse.json({ success: true });
 }

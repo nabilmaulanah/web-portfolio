@@ -25,15 +25,6 @@ export default function AddProjectModal({
 }:Props){
 
 
-  const user =
-    typeof window !== "undefined"
-      ? JSON.parse(
-          localStorage.getItem("user") || "{}"
-        )
-      : null;
-
-
-
   const [title,setTitle] =
     useState("");
 
@@ -176,12 +167,6 @@ export default function AddProjectModal({
         const formData =
           new FormData();
 
-
-
-        formData.append(
-          "userId",
-          String(user.id)
-        );
 
 
         formData.append(

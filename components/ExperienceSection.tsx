@@ -10,16 +10,9 @@ export default function ExperienceSection() {
   const [editOpen, setEditOpen] = useState(false);
   const [selected, setSelected] = useState<any>(null);
 
-  const user =
-    typeof window !== "undefined"
-      ? JSON.parse(localStorage.getItem("user") || "{}")
-      : {};
-
   const getExperiences = async () => {
-    if (!user.id) return;
-
     const res = await fetch(
-      `/api/experience?userId=${user.id}`
+      `/api/experience`
     );
 
     const data = await res.json();
@@ -31,7 +24,7 @@ export default function ExperienceSection() {
     getExperiences();
   }, []);
 
-  const deleteExperience = async (id: number) => {
+  const deleteExperience = async (id: string) => {
     if (!confirm("Yakin ingin menghapus experience ini?")) return;
 
     await fetch(`/api/experience/${id}`, {

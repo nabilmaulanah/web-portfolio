@@ -1,217 +1,72 @@
-import { prisma } from "@/lib/prisma";
-import { NextResponse } from "next/server";
-import fs from "fs";
-import path from "path";
+import { NextRequest, NextResponse } from "next/server";
+import {
+  currentUser,
+  unauthorized,
+  badRequest,
+  serverError,
+  isUuid,
+} from "@/lib/api";
+import { uploadImage } from "@/lib/storage";
 
-export async function GET(req:Request){
+export const dynamic = "force-dynamic";
 
+export async function GET(req: NextRequest) {
+  const ctx = await currentUser();
+  if (!ctx) return unauthorized();
 
-try{
+  const requested = new URL(req.url).searchParams.get("userId");
+  const targetId = requested && isUuid(requested) ? requested : ctx.user.id;
 
+  const { data, error } = await ctx.supabase
+    .from("certificate")
+    .select("*")
+    .eq("user_id", targetId)
+    .order("created_at", { ascending: false });
 
-const {searchParams}=new URL(req.url);
-
-
-const userId =
-Number(searchParams.get("userId"));
-
-
-
-const certificate =
-await prisma.certificate.findMany({
-
-where:{
-userId
-},
-
-orderBy:{
-id:"desc"
+  if (error) return serverError(error, "Gagal mengambil sertifikat.");
+  return NextResponse.json(data ?? []);
 }
 
-});
-
-
-
-return NextResponse.json(certificate);
-
-
-
-}catch(error){
-
-
-console.log(error);
-
-
-return NextResponse.json(
-[],
-{
-status:500
-}
-);
-
-
-}
-
-
-
-}
-
-
-
-
-
-
-
-
-export async function POST(req:Request){
-
-
-try{
-
-
-const formData = await req.formData();
-
-
-
-const userId = Number(
-formData.get("userId")
-);
-
-
-const title = String(
-formData.get("title")
-);
-
-
-const issuer = String(
-formData.get("issuer")
-);
-
-
-const year = String(
-formData.get("year")
-);
-
-
-
-const file = formData.get("image") as File;
-
-
-
-let imagePath = "";
-
-
-
-if(file){
-
-
-const bytes = await file.arrayBuffer();
-
-
-const buffer = Buffer.from(bytes);
-
-
-
-const filename =
-Date.now()+"-"+file.name;
-
-
-
-const uploadDir =
-path.join(
-process.cwd(),
-"public/uploads/certificate"
-);
-
-
-
-if(!fs.existsSync(uploadDir)){
-
-fs.mkdirSync(
-uploadDir,
-{
-recursive:true
-}
-);
-
-}
-
-
-
-fs.writeFileSync(
-
-path.join(
-uploadDir,
-filename
-),
-
-buffer
-
-);
-
-
-
-imagePath =
-"/uploads/certificate/"+filename;
-
-
-}
-
-
-
-
-const certificate =
-await prisma.certificate.create({
-
-data:{
-
-
-userId,
-
-
-title,
-
-
-issuer,
-
-
-year,
-
-
-image:imagePath || null
-
-
-}
-
-
-});
-
-
-
-return NextResponse.json(certificate);
-
-
-
-}catch(error){
-
-
-console.log(error);
-
-
-return NextResponse.json(
-
-{
-message:"Gagal tambah certificate"
-},
-
-{
-status:500
-}
-
-);
-
-
-}
-
-
+export async function POST(req: NextRequest) {
+  const ctx = await currentUser();
+  if (!ctx) return unauthorized();
+
+  try {
+    const formData = await req.formData();
+    const title = String(formData.get("title") ?? "").trim();
+    const issuer = String(formData.get("issuer") ?? "").trim();
+    const year = String(formData.get("year") ?? "").trim();
+    if (!title || !issuer || !year) {
+      return badRequest("Judul, penerbit, dan tahun wajib diisi.");
+    }
+
+    let image = String(formData.get("image") ?? "").trim();
+    const file = formData.get("image");
+    if (file instanceof File && file.size > 0) {
+      const uploaded = await uploadImage(
+        ctx.supabase,
+        "certificate-images",
+        ctx.user.id,
+        file
+      );
+      image = uploaded.url;
+    }
+
+    const { data, error } = await ctx.supabase
+      .from("certificate")
+      .insert({
+        user_id: ctx.user.id,
+        title,
+        issuer,
+        year,
+        image: image || null,
+      })
+      .select()
+      .single();
+
+    if (error) throw error;
+    return NextResponse.json(data);
+  } catch (error) {
+    return serverError(error, "Gagal menambahkan sertifikat.");
+  }
 }

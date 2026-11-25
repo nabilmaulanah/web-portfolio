@@ -1,61 +1,60 @@
-import { prisma } from "@/lib/prisma";
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import {
+  currentUser,
+  unauthorized,
+  badRequest,
+  serverError,
+  isUuid,
+} from "@/lib/api";
 
-export async function GET(req: Request) {
-  try {
-    const { searchParams } = new URL(req.url);
+export const dynamic = "force-dynamic";
 
-    const userId = Number(searchParams.get("userId"));
+export async function GET(req: NextRequest) {
+  const ctx = await currentUser();
+  if (!ctx) return unauthorized();
 
-    const experiences = await prisma.experience.findMany({
-      where: {
-        userId,
-      },
-      orderBy: {
-        startDate: "desc",
-      },
-    });
+  const requested = new URL(req.url).searchParams.get("userId");
+  const targetId = requested && isUuid(requested) ? requested : ctx.user.id;
 
-    return NextResponse.json(experiences);
-  } catch (error) {
-    console.log(error);
+  const { data, error } = await ctx.supabase
+    .from("experience")
+    .select("*")
+    .eq("user_id", targetId)
+    .order("start_date", { ascending: false });
 
-    return NextResponse.json([], {
-      status: 500,
-    });
-  }
+  if (error) return serverError(error, "Gagal mengambil pengalaman.");
+  return NextResponse.json(data ?? []);
 }
 
-export async function POST(req: Request) {
+export async function POST(req: NextRequest) {
+  const ctx = await currentUser();
+  if (!ctx) return unauthorized();
+
   try {
     const body = await req.json();
+    const jabatan = String(body.jabatan ?? "").trim();
+    const organisasi = String(body.organisasi ?? "").trim();
+    const startDate = String(body.startDate ?? "").trim();
+    if (!jabatan || !organisasi || !startDate) {
+      return badRequest("Jabatan, organisasi, dan tanggal mulai wajib diisi.");
+    }
 
-    const experience = await prisma.experience.create({
-      data: {
-        userId: Number(body.userId),
-        jabatan: body.jabatan,
-        organisasi: body.organisasi,
-        description: body.description,
-        startDate: body.startDate
-          ? new Date(body.startDate)
-          : null,
-        endDate: body.endDate
-          ? new Date(body.endDate)
-          : null,
-      },
-    });
+    const { data, error } = await ctx.supabase
+      .from("experience")
+      .insert({
+        user_id: ctx.user.id,
+        jabatan,
+        organisasi,
+        description: body.description ? String(body.description) : null,
+        start_date: startDate,
+        end_date: body.endDate ? String(body.endDate) : null,
+      })
+      .select()
+      .single();
 
-    return NextResponse.json(experience);
+    if (error) throw error;
+    return NextResponse.json(data);
   } catch (error) {
-    console.log(error);
-
-    return NextResponse.json(
-      {
-        message: "Gagal menambahkan experience",
-      },
-      {
-        status: 500,
-      }
-    );
+    return serverError(error, "Gagal menambahkan pengalaman.");
   }
 }

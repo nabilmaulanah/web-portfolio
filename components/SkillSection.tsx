@@ -10,7 +10,7 @@ import EditSkillModal from "./EditSkillModal";
 
 interface Skill {
 
-id:number;
+id:string;
 
 category:string;
 
@@ -50,14 +50,7 @@ useState<Skill | null>(null);
 
 
 
-const user =
-typeof window !== "undefined"
-?
-JSON.parse(
-localStorage.getItem("user") || "{}"
-)
-:
-null;
+
 
 
 
@@ -78,7 +71,7 @@ setLoading(true);
 
 const res =
 await fetch(
-`/api/skill?userId=${user.id}`
+`/api/skill`
 );
 
 
@@ -124,11 +117,7 @@ setLoading(false);
 useEffect(()=>{
 
 
-if(user?.id){
-
 loadSkills();
-
-}
 
 
 },[]);
@@ -142,7 +131,7 @@ loadSkills();
 
 
 const deleteSkill =
-async(id:number)=>{
+async(id:string)=>{
 
 
 const confirmDelete =

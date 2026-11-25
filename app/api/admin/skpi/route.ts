@@ -1,80 +1,22 @@
-import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
+import { requireAdmin } from "@/lib/auth";
 
+export const dynamic = "force-dynamic";
 
-export async function GET(){
+export async function GET() {
+  const ctx = await requireAdmin();
+  if (!ctx) {
+    return NextResponse.json({ message: "Akses ditolak." }, { status: 403 });
+  }
 
+  const { data, error } = await ctx.supabase
+    .from("skpi")
+    .select("*, user_pengguna(id,nama,nim,prodi,angkatan)")
+    .order("created_at", { ascending: false });
 
-try{
+  if (error) {
+    return NextResponse.json({ message: error.message }, { status: 500 });
+  }
 
-
-const data =
-await prisma.skpi.findMany({
-
-include:{
-
-
-user_pengguna:{
-
-
-select:{
-
-
-id:true,
-
-nama:true,
-
-nim:true,
-
-prodi:true
-
-
-}
-
-
-}
-
-
-},
-
-
-orderBy:{
-
-
-createdAt:"desc"
-
-
-}
-
-
-});
-
-
-
-return NextResponse.json(data);
-
-
-
-}catch(error){
-
-
-console.log(error);
-
-
-return NextResponse.json(
-
-{
-message:"Server Error"
-},
-
-{
-status:500
-}
-
-);
-
-
-}
-
-
+  return NextResponse.json(data ?? []);
 }

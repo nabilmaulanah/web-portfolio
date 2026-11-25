@@ -1,170 +1,58 @@
-import { prisma } from "@/lib/prisma";
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import {
+  currentUser,
+  unauthorized,
+  badRequest,
+  serverError,
+  isUuid,
+} from "@/lib/api";
 
-
-
-interface Context{
-
-params:Promise<{
-
-id:string
-
-}>;
-
+interface Context {
+  params: Promise<{ id: string }>;
 }
 
+export async function PUT(req: NextRequest, { params }: Context) {
+  const { id } = await params;
+  if (!isUuid(id)) return badRequest("ID tidak valid.");
 
+  const ctx = await currentUser();
+  if (!ctx) return unauthorized();
 
+  try {
+    const body = await req.json();
+    const { data, error } = await ctx.supabase
+      .from("certificate")
+      .update({
+        title: String(body.title ?? "").trim(),
+        issuer: String(body.issuer ?? "").trim(),
+        year: String(body.year ?? "").trim(),
+        image: body.image ? String(body.image) : null,
+      })
+      .eq("id", id)
+      .eq("user_id", ctx.user.id)
+      .select()
+      .single();
 
-
-
-export async function PUT(
-
-req:Request,
-
-context:Context
-
-){
-
-
-try{
-
-
-const {id}=await context.params;
-
-
-const certificateId =
-Number(id);
-
-
-
-const body =
-await req.json();
-
-
-
-
-const certificate =
-await prisma.certificate.update({
-
-where:{
-id:certificateId
-},
-
-
-data:{
-
-
-title:body.title,
-
-
-issuer:body.issuer,
-
-
-year:body.year,
-
-
-image:body.image || null
-
-
+    if (error) throw error;
+    return NextResponse.json(data);
+  } catch (error) {
+    return serverError(error, "Gagal update sertifikat.");
+  }
 }
 
+export async function DELETE(_req: NextRequest, { params }: Context) {
+  const { id } = await params;
+  if (!isUuid(id)) return badRequest("ID tidak valid.");
 
-});
+  const ctx = await currentUser();
+  if (!ctx) return unauthorized();
 
+  const { error } = await ctx.supabase
+    .from("certificate")
+    .delete()
+    .eq("id", id)
+    .eq("user_id", ctx.user.id);
 
-
-return NextResponse.json(certificate);
-
-
-
-}catch(error){
-
-
-console.log(error);
-
-
-return NextResponse.json(
-{
-message:"Gagal update certificate"
-},
-{
-status:500
-}
-);
-
-
-}
-
-
-}
-
-
-
-
-
-
-
-
-
-export async function DELETE(
-
-req:Request,
-
-context:Context
-
-){
-
-
-try{
-
-
-const {id}=await context.params;
-
-
-const certificateId =
-Number(id);
-
-
-
-await prisma.certificate.delete({
-
-where:{
-id:certificateId
-}
-
-});
-
-
-
-return NextResponse.json({
-
-success:true
-
-});
-
-
-
-}catch(error){
-
-
-console.log(error);
-
-
-return NextResponse.json(
-
-{
-message:"Gagal hapus certificate"
-},
-
-{
-status:500
-}
-
-);
-
-
-}
-
-
+  if (error) return serverError(error, "Gagal menghapus sertifikat.");
+  return NextResponse.json({ success: true });
 }

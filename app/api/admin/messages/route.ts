@@ -1,29 +1,22 @@
-import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
+import { requireAdmin } from "@/lib/auth";
+
+export const dynamic = "force-dynamic";
 
 export async function GET() {
-  try {
-    const messages = await prisma.contact_message.findMany({
-      orderBy: {
-        createdAt: "desc",
-      },
-    });
-
-    return NextResponse.json({
-      success: true,
-      data: messages,
-    });
-  } catch (error) {
-    console.error("GET MESSAGE ERROR:", error);
-
-    return NextResponse.json(
-      {
-        success: false,
-        message: "Terjadi kesalahan server.",
-      },
-      {
-        status: 500,
-      }
-    );
+  const ctx = await requireAdmin();
+  if (!ctx) {
+    return NextResponse.json({ success: false, message: "Akses ditolak." }, { status: 403 });
   }
+
+  const { data, error } = await ctx.supabase
+    .from("contact_message")
+    .select("*")
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    return NextResponse.json({ success: false, message: error.message }, { status: 500 });
+  }
+
+  return NextResponse.json({ success: true, data: data ?? [] });
 }

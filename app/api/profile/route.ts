@@ -1,179 +1,91 @@
-import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
-import fs from "fs";
-import path from "path";
+import { currentUser, unauthorized, serverError } from "@/lib/api";
+import { uploadImage } from "@/lib/storage";
 
-export async function GET(req: Request) {
-  try {
-    const { searchParams } = new URL(req.url);
+export const dynamic = "force-dynamic";
 
-    const userId = Number(searchParams.get("userId"));
+export async function GET() {
+  const ctx = await currentUser();
+  if (!ctx) return unauthorized();
 
-    if (!userId) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: "User tidak ditemukan",
-        },
-        {
-          status: 400,
-        }
-      );
-    }
+  const { supabase, user } = ctx;
 
-    const user = await prisma.user_pengguna.findUnique({
-      where: {
-        id: userId,
-      },
-      include: {
-        profile: true,
-      },
-    });
+  const { data: profile } = await supabase
+    .from("profile")
+    .select("*")
+    .eq("user_id", user.id)
+    .maybeSingle();
 
-    if (!user) {
-      return NextResponse.json(null);
-    }
-
-    return NextResponse.json({
-      bio: user.profile?.bio,
-      alamat: user.profile?.alamat,
-      no_hp: user.profile?.no_hp,
-      foto: user.profile?.foto,
-
-      // TAMBAHAN
-      visibility: user.visibility,
-    });
-  } catch (error) {
-    console.log(error);
-
-    return NextResponse.json(
-      {
-        success: false,
-      },
-      {
-        status: 500,
-      }
-    );
-  }
+  return NextResponse.json({
+    ...(profile ?? {}),
+    nama: user.nama,
+    nim: user.nim,
+    prodi: user.prodi,
+    angkatan: user.angkatan,
+    email: user.email,
+    visibility: user.visibility,
+    role: user.role,
+  });
 }
 
 async function saveProfile(req: Request) {
+  const ctx = await currentUser();
+  if (!ctx) return unauthorized();
+
+  const { supabase, user } = ctx;
+
   try {
     const formData = await req.formData();
 
-    const userId = Number(formData.get("userId"));
+    const bio = String(formData.get("bio") ?? "");
+    const alamat = String(formData.get("alamat") ?? "");
+    const no_hp = String(formData.get("no_hp") ?? "");
+    const linkedin = String(formData.get("linkedin") ?? "");
+    const github = String(formData.get("github") ?? "");
+    const website = String(formData.get("website") ?? "");
+    const visibility = String(formData.get("visibility") ?? user.visibility);
+    const nama = String(formData.get("nama") ?? user.nama);
+    const prodi = String(formData.get("prodi") ?? user.prodi);
+    const angkatan = Number(formData.get("angkatan") ?? user.angkatan) || user.angkatan;
 
-    const bio = String(formData.get("bio") || "");
-
-    const alamat = String(formData.get("alamat") || "");
-
-    const no_hp = String(formData.get("no_hp") || "");
-
-    // TAMBAHAN
-    const visibility = String(
-      formData.get("visibility") || "Public"
-    );
-
-    const file = formData.get("foto") as File | null;
-
-    if (!userId) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: "User tidak ditemukan",
-        },
-        {
-          status: 400,
-        }
-      );
+    if (!["Public", "Private"].includes(visibility)) {
+      return NextResponse.json({ message: "Visibility tidak valid." }, { status: 400 });
     }
 
-    let fotoPath = undefined;
-
-    if (file && file.size > 0) {
-      const uploadDir = path.join(
-        process.cwd(),
-        "public/uploads/profile"
-      );
-
-      if (!fs.existsSync(uploadDir)) {
-        fs.mkdirSync(uploadDir, {
-          recursive: true,
-        });
-      }
-
-      const filename = `${Date.now()}-${file.name}`;
-
-      const bytes = await file.arrayBuffer();
-
-      const buffer = Buffer.from(bytes);
-
-      fs.writeFileSync(
-        path.join(uploadDir, filename),
-        buffer
-      );
-
-      fotoPath = `/uploads/profile/${filename}`;
+    let foto: string | undefined;
+    const file = formData.get("foto");
+    if (file instanceof File && file.size > 0) {
+      const uploaded = await uploadImage(supabase, "profile-images", user.id, file);
+      foto = uploaded.url;
     }
 
-    // UPDATE VISIBILITY USER
-    await prisma.user_pengguna.update({
-      where: {
-        id: userId,
-      },
-      data: {
-        visibility,
-      },
-    });
+    const { error: userError } = await supabase
+      .from("user_pengguna")
+      .update({ nama, prodi, angkatan, visibility })
+      .eq("id", user.id);
 
-    const oldProfile = await prisma.profile.findUnique({
-      where: {
-        userId,
-      },
-    });
+    if (userError) throw userError;
 
-    if (oldProfile) {
-      await prisma.profile.update({
-        where: {
-          id: oldProfile.id,
-        },
-        data: {
-          bio,
-          alamat,
-          no_hp,
+    const payload: Record<string, unknown> = {
+      user_id: user.id,
+      bio,
+      alamat,
+      no_hp,
+      linkedin,
+      github,
+      website,
+    };
+    if (foto) payload.foto = foto;
 
-          ...(fotoPath && {
-            foto: fotoPath,
-          }),
-        },
-      });
-    } else {
-      await prisma.profile.create({
-        data: {
-          userId,
-          bio,
-          alamat,
-          no_hp,
-          foto: fotoPath ?? null,
-        },
-      });
-    }
+    const { error: profileError } = await supabase
+      .from("profile")
+      .upsert(payload, { onConflict: "user_id" });
 
-    return NextResponse.json({
-      success: true,
-      message: "Profile berhasil disimpan",
-    });
+    if (profileError) throw profileError;
+
+    return NextResponse.json({ success: true, message: "Profil berhasil disimpan." });
   } catch (error) {
-    console.log(error);
-
-    return NextResponse.json(
-      {
-        success: false,
-      },
-      {
-        status: 500,
-      }
-    );
+    return serverError(error, "Gagal menyimpan profil.");
   }
 }
 

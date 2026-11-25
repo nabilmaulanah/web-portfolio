@@ -8,7 +8,7 @@ import EditProjectModal from "./EditProjectModal";
 
 interface Project {
 
-  id:number;
+  id:string;
 
   title:string;
 
@@ -57,21 +57,6 @@ export default function ProjectSection(){
 
 
 
-  const user =
-    typeof window !== "undefined"
-    ?
-    JSON.parse(
-      localStorage.getItem("user") || "{}"
-    )
-    :
-    null;
-
-
-
-
-
-
-
   const loadProjects =
     async()=>{
 
@@ -85,7 +70,7 @@ export default function ProjectSection(){
 
         const res =
           await fetch(
-            `/api/project?userId=${user.id}`
+            `/api/project`
           );
 
 
@@ -126,11 +111,7 @@ export default function ProjectSection(){
   useEffect(()=>{
 
 
-    if(user?.id){
-
-      loadProjects();
-
-    }
+    loadProjects();
 
 
   },[]);
@@ -142,7 +123,7 @@ export default function ProjectSection(){
 
 
   const deleteProject =
-    async(id:number)=>{
+    async(id:string)=>{
 
 
       const confirmDelete =

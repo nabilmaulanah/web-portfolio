@@ -1,161 +1,39 @@
-import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
+import { currentUser, unauthorized, serverError } from "@/lib/api";
 
+export const dynamic = "force-dynamic";
 
-export async function GET(req: Request) {
+export async function GET() {
+  const ctx = await currentUser();
+  if (!ctx) return unauthorized();
+
+  const { supabase, user } = ctx;
 
   try {
-
-
-    const { searchParams } = new URL(req.url);
-
-
-    const userId = Number(
-      searchParams.get("userId")
-    );
-
-
-    if (!userId) {
-
-      return NextResponse.json(
-        {
-          message: "User ID tidak ditemukan"
-        },
-        {
-          status:400
-        }
-      );
-
-    }
-
-
-
-    const user =
-      await prisma.user_pengguna.findUnique({
-
-        where:{
-          id:userId
-        },
-
-
-        include:{
-
-
-          profile:true,
-
-
-          project:{
-            orderBy:{
-              id:"desc"
-            }
-          },
-
-
-          skill:{
-            orderBy:{
-              id:"desc"
-            }
-          },
-
-
-          certificate:{
-            orderBy:{
-              id:"desc"
-            }
-          },
-
-
-          experience:{
-            orderBy:{
-              startDate:"desc"
-            }
-          }
-
-
-        }
-
-
-      });
-
-
-
-
-
-    if(!user){
-
-      return NextResponse.json(
-        {
-          message:"User tidak ditemukan"
-        },
-        {
-          status:404
-        }
-      );
-
-    }
-
-
-
+    const [profile, projects, skills, certificates, experiences] =
+      await Promise.all([
+        supabase.from("profile").select("*").eq("user_id", user.id).maybeSingle(),
+        supabase.from("project").select("*").eq("user_id", user.id).order("created_at", { ascending: false }),
+        supabase.from("skill").select("*").eq("user_id", user.id).order("category", { ascending: true }),
+        supabase.from("certificate").select("*").eq("user_id", user.id).order("created_at", { ascending: false }),
+        supabase.from("experience").select("*").eq("user_id", user.id).order("start_date", { ascending: false }),
+      ]);
 
     return NextResponse.json({
-
-      user:{
-
-
-        nama:user.nama,
-
-        nim:user.nim,
-
-        prodi:user.prodi,
-
-        angkatan:user.angkatan,
-
-        email:user.email
-
-
+      user: {
+        nama: user.nama,
+        nim: user.nim,
+        prodi: user.prodi,
+        angkatan: user.angkatan,
+        email: user.email,
       },
-
-
-      profile:user.profile,
-
-
-      projects:user.project,
-
-
-      skills:user.skill,
-
-
-      certificates:user.certificate,
-
-
-      experiences:user.experience
-
-
+      profile: profile.data ?? null,
+      projects: projects.data ?? [],
+      skills: skills.data ?? [],
+      certificates: certificates.data ?? [],
+      experiences: experiences.data ?? [],
     });
-
-
-
-  } catch(error){
-
-
-    console.log(error);
-
-
-
-    return NextResponse.json(
-
-      {
-        message:"Gagal mengambil data CV"
-      },
-
-      {
-        status:500
-      }
-
-    );
-
-
+  } catch (error) {
+    return serverError(error, "Gagal mengambil data CV.");
   }
-
-
 }

@@ -76,19 +76,7 @@ try{
 setLoading(true);
 
 
-const user = JSON.parse(
-localStorage.getItem("user") || "{}"
-);
-
-
-
 const formData = new FormData();
-
-
-formData.append(
-"userId",
-user.id
-);
 
 
 formData.append(
